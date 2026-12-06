@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
@@ -8,6 +9,7 @@ import 'package:moolah/util/colors.dart';
 import 'package:moolah/util/common_widgets/common_button.dart';
 import 'package:moolah/util/common_widgets/loader.dart';
 import 'package:moolah/util/images.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../controllers/authController.dart';
 import '../../util/common_widgets/common_widgets.dart';
@@ -126,7 +128,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       ],
                       for (final plan in Plan.values)
                         planCard(c, plan, current: plan == c.currentPlan, selected: plan == choice),
-                      if (_needsPayment(c, choice)) couponField(),
+                      // Google Play has no coupon codes; Play promo codes are redeemed in the Play Store. The
+                      // field stays in debug builds for the admin code.
+                      if (_needsPayment(c, choice) && (!c.usesPlayBilling || kDebugMode)) couponField(),
+                      if (c.usesPlayBilling && _needsPayment(c, choice)) playTerms(c, choice),
                       verticalSpace(8),
                     ],
                   ),
@@ -147,6 +152,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   runSpacing: 6,
                   children: [
                     if (!c.currentPlan.isPaid) linkText("Continue with Free", _leave),
+                    if (c.usesPlayBilling) linkText("Restore purchases", c.restorePurchases),
+                    if (c.usesPlayBilling && c.currentPlan.isPaid)
+                      linkText("Manage subscription", () => launchUrl(Uri.parse(c.manageSubscriptionUrl()),
+                          mode: LaunchMode.externalApplication)),
                     linkText("Logout", () {
                       Get.find<AuthController>().logout();
                       Get.offAllNamed(OnBoard.screenName);
@@ -209,7 +218,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       builder: (context) => AlertDialog(
         title: boldText("Switch to ${choice.title}?", fontSize: 18),
         content: regularText(
-            "${choice.title} costs ${c.priceLabel(choice)} and replaces your ${c.currentPlan.title} plan from today.",
+            c.usesPlayBilling
+                ? "${choice.title} costs ${c.priceLabel(choice)} and replaces your ${c.currentPlan.title} plan from "
+                    "today. Google Play credits the unused time on your current plan."
+                : "${choice.title} costs ${c.priceLabel(choice)} and replaces your ${c.currentPlan.title} plan from today.",
             fontSize: 14),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: regularText("Cancel", fontSize: 14)),
@@ -233,10 +245,26 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           horizontalSpace(10),
           Expanded(
             child: regularText(
-                "Your last payment didn't go through. Stripe will try your card again, and your plan stays active meanwhile.",
+                "Your last payment didn't go through. We'll try your payment method again, and your plan stays active meanwhile.",
                 fontSize: 13, color: Colors.orange.shade900, fontWeight: FontWeight.w500),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Google Play's subscription policy: say what is charged, how often, that it renews on its own, and how
+  /// to cancel, right where the parent buys.
+  Widget playTerms(SubscriptionController c, Plan choice) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, left: 4, right: 4),
+      child: regularText(
+        "${c.priceLabel(choice)}, billed to your Google Play account. The subscription renews automatically "
+        "every month until you cancel. Cancel any time in Google Play › Payments & subscriptions; you keep "
+        "your plan until the end of the period you've paid for.",
+        fontSize: 12,
+        color: Colors.white.withValues(alpha: 0.85),
+        height: 1.35,
       ),
     );
   }
@@ -338,7 +366,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     crossAxisAlignment: CrossAxisAlignment.baseline,
                     textBaseline: TextBaseline.alphabetic,
                     children: [
-                      bigHeadingText(plan.isPaid ? "\$${c.priceOf(plan).toStringAsFixed(2)}" : "\$0",
+                      bigHeadingText(c.priceText(plan),
                           color: selected ? AppColors.normalGreen : Colors.white, fontSize: 22),
                       regularText("/mo",
                           color: selected ? AppColors.grey : Colors.white.withValues(alpha: 0.8), fontSize: 13),

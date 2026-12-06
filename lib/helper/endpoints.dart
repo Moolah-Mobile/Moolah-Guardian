@@ -57,9 +57,15 @@ class EndPoints {
   static String submitReview = "$baseUrl/submitReview";
   static String feedback = "$baseUrl/feedback";
 
-  // Subscriptions (api2): monthly Stripe subscriptions tied to the guardian
+  // Subscriptions (api2): monthly subscriptions tied to the guardian (Google Play on Android, Stripe elsewhere)
   static String guardianPlans = "$baseUrl/guardian/plans";
   static String guardianSubscription = "$baseUrl/guardian/subscription";
   static String createOrder(String planId) => "$baseUrl/guardian/orders/$planId";
+  // Android (Google Play Billing): the server verifies the purchase token with the Google Play Developer
+  // API, checks obfuscatedExternalAccountId, and activates the plan. Renewals and cancellations come to the
+  // server through Real-time developer notifications, never through the app.
+  static String verifyGooglePlayPurchase = "$baseUrl/guardian/google-play/verify";
+  // Permanently deletes the guardian's account and its data (Google Play's account deletion requirement).
+  static String deleteAccount = "$baseUrl/guardian/account";
   static String confirmOrder(String orderId) => "$baseUrl/guardian/orders/${Uri.encodeComponent(orderId)}/confirm";
 }

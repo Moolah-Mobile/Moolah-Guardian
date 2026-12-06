@@ -37,7 +37,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.moolahmobile.moolahmobileguardian"
+        applicationId "com.moolahguardian.app"
         minSdkVersion flutter.minSdkVersion
         targetSdkVersion 36
 

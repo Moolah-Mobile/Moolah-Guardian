@@ -76,6 +76,22 @@ class Network {
     }
   }
 
+  static Future<ResponseModel> delete(String url, {Map<String, dynamic> body = const {}}) async {
+    if (MockApi.enabled) return MockApi.handle("DELETE", url, body);
+    print("\n$_logHeader");
+    print("🟠 DELETE REQUEST - ${DateTime.now()}");
+    print("📍 URL: $url");
+    print("$_logHeader");
+    try {
+      final res = await http.delete(Uri.parse(url), body: jsonEncode(body), headers: getHeaders(url));
+      print("🔢 Status Code: ${res.statusCode}");
+      return responseHandler(res: res);
+    } catch (e) {
+      print("\n❌ DELETE ERROR: $e");
+      return responseHandler(empty: true);
+    }
+  }
+
   // `log()` only reaches DevTools. In debug builds, also print MDM request and response bodies to the
   // console (logcat) so a device action can be checked. MDM bodies carry no keys or tokens; those are in
   // the headers. api2 bodies can carry tokens and keys, so they are not printed here.

@@ -174,6 +174,8 @@ class MockApi {
             {"code": "ultimate", "price": 19.99},
           ],
         };
+      case "/guardian/account":
+        return {"success": true, "msg": "Mock account deleted"};
       case "/guardian/subscription":
         return {
           "success": true,

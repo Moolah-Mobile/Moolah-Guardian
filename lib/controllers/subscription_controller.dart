@@ -1,8 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
+import 'package:moolah/helper/billing/store_billing.dart';
+import 'package:moolah/helper/mock/mock_api.dart';
 import 'package:moolah/helper/models/plan.dart';
 import 'package:moolah/helper/models/response_model.dart';
 import 'package:moolah/helper/models/subscription.dart';
@@ -16,18 +21,47 @@ import 'baseController.dart';
 typedef GetRequest = Future<ResponseModel> Function(String url);
 typedef PostRequest = Future<ResponseModel> Function(String url, {Map<String, dynamic> body});
 
-/// Holds the parent's plan, which the server keeps, and takes payment for plans through Stripe.
+/// Holds the parent's plan, which the server keeps, and takes payment for plans.
 ///
-/// Flow: `POST /guardian/orders/{plan}` creates the order and its Stripe subscription → the Stripe payment
-/// sheet collects the card → `POST /guardian/orders/{id}/confirm` → `GET /guardian/subscription` unlocks it.
+/// Android (Google Play Billing, required by Play's Payments policy for digital subscriptions): the Play
+/// purchase sheet → `POST /guardian/google-play/verify` with the purchase token → the server verifies it
+/// with Google and activates the plan → the app acknowledges the purchase → `GET /guardian/subscription`.
+///
+/// Elsewhere (Stripe): `POST /guardian/orders/{plan}` creates the order and its Stripe subscription → the
+/// Stripe payment sheet collects the card → `POST /guardian/orders/{id}/confirm` → `GET /guardian/subscription`.
+///
 /// Only the server's answer changes the plan; the phone never decides on its own that a plan was bought.
 class SubscriptionController extends BaseController with WidgetsBindingObserver {
-  SubscriptionController({GetRequest? get, PostRequest? post, this.confirmRetryDelay = const Duration(seconds: 2)})
-      : _get = get ?? Network.get,
-        _post = post ?? Network.post;
+  SubscriptionController({
+    GetRequest? get,
+    PostRequest? post,
+    StoreBilling? billing,
+    this.confirmRetryDelay = const Duration(seconds: 2),
+  })  : _get = get ?? Network.get,
+        _post = post ?? Network.post,
+        _billing = billing ?? (!kIsWeb && Platform.isAndroid ? PlayBilling() : null);
 
   final GetRequest _get;
   final PostRequest _post;
+  final StoreBilling? _billing;
+
+  /// The app's Android package name, which the server needs to verify Play purchases.
+  static const androidPackage = "com.moolahguardian.app";
+
+  /// Plans are bought through Google Play on Android. The debug-only mock backend keeps its own flow.
+  bool get usesPlayBilling => _billing != null && !MockApi.enabled;
+
+  /// Prices from Google Play, in the buyer's currency. Shown instead of [prices] on Android, because what
+  /// the app shows must match what Play charges.
+  final Map<Plan, StoreProduct> storeProducts = {};
+
+  StreamSubscription<List<StorePurchase>>? _purchaseSub;
+
+  /// The Play purchase sheet the parent opened, finished by [_onPurchases].
+  ({String productId, Completer<bool> done})? _buying;
+
+  /// Set while [restorePurchases] waits for Google Play to resend purchases.
+  Completer<void>? _restoring;
   final Duration confirmRetryDelay;
 
   static const confirmAttempts = 3;
@@ -69,11 +103,15 @@ class SubscriptionController extends BaseController with WidgetsBindingObserver 
     try {
       WidgetsBinding.instance.addObserver(this);
     } catch (_) {} // No binding in plain unit tests.
+    // Listen from the start: Play redelivers purchases the app hasn't acknowledged yet (e.g. the app was
+    // closed mid-purchase, or a pending payment went through), and they must still reach the server.
+    _purchaseSub = _billing?.purchases.listen(_onPurchases, onError: (e) => debugPrint("🛒 Purchase stream: $e"));
     loadSubscription();
   }
 
   @override
   void onClose() {
+    _purchaseSub?.cancel();
     try {
       WidgetsBinding.instance.removeObserver(this);
     } catch (_) {}
@@ -94,7 +132,14 @@ class SubscriptionController extends BaseController with WidgetsBindingObserver 
 
   double priceOf(Plan plan) => plan.isPaid ? prices[plan] ?? plan.monthlyPrice : 0;
 
-  String priceLabel(Plan plan) => plan.isPaid ? "\$${priceOf(plan).toStringAsFixed(2)}/month" : "Free";
+  /// The plan's monthly price as shown to the parent, e.g. "\$3.99". On Android it's Google Play's price.
+  String priceText(Plan plan) {
+    if (!plan.isPaid) return "\$0";
+    final store = usesPlayBilling ? storeProducts[plan] : null;
+    return store?.price ?? "\$${priceOf(plan).toStringAsFixed(2)}";
+  }
+
+  String priceLabel(Plan plan) => plan.isPaid ? "${priceText(plan)}/month" : "Free";
 
   bool get _loggedIn {
     try {
@@ -215,9 +260,22 @@ class SubscriptionController extends BaseController with WidgetsBindingObserver 
     _apply(Subscription(plan: plan, status: "active", renewsAt: expiry));
   }
 
-  /// Loads prices from `/guardian/plans` once per session. On failure the prices in [Plan] stay.
+  /// Loads prices once per session: Google Play's on Android, `/guardian/plans` elsewhere. On failure the
+  /// prices in [Plan] stay.
   Future<void> loadPlans() async {
-    if (prices.isNotEmpty || !_loggedIn) return;
+    if (!_loggedIn) return;
+    if (usesPlayBilling) {
+      if (storeProducts.isNotEmpty) return;
+      final ids = {for (final p in Plan.values) if (p.playProductId != null) p.playProductId!};
+      final found = await _billing!.products(ids);
+      for (final product in found.values) {
+        final plan = Plan.fromPlayProductId(product.id);
+        if (plan != null) storeProducts[plan] = product;
+      }
+      update();
+      return;
+    }
+    if (prices.isNotEmpty) return;
     final res = await _get(EndPoints.guardianPlans);
     if (!res.isSuccessful) return;
     prices.addAll(parsePlanPrices(res.data));
@@ -230,6 +288,7 @@ class SubscriptionController extends BaseController with WidgetsBindingObserver 
     _loading = null;
     _loadedAt = null;
     prices.clear();
+    storeProducts.clear();
     _apply(Subscription.none);
   }
 
@@ -246,6 +305,7 @@ class SubscriptionController extends BaseController with WidgetsBindingObserver 
       successToast("Admin code: ${plan.title} unlocked on this phone for 30 days (debug build)");
       return true;
     }
+    if (usesPlayBilling) return _subscribeWithPlay(plan);
 
     isLoading = true;
     try {
@@ -289,6 +349,155 @@ class SubscriptionController extends BaseController with WidgetsBindingObserver 
     } finally {
       isLoading = false;
     }
+  }
+
+  // --- Google Play Billing (Android) -------------------------------------------------------------------
+
+  /// Google stores this on the purchase (obfuscatedExternalAccountId), so the server can check the purchase
+  /// belongs to the account that sends it. Hashed because Google forbids personal data in this field.
+  String? get _obfuscatedAccountId {
+    final account = _account;
+    return account == null ? null : sha256.convert(utf8.encode("moolah-guardian:$account")).toString();
+  }
+
+  /// Where the parent cancels or changes payment for their plan (Play's subscription centre).
+  String manageSubscriptionUrl() {
+    final product = currentPlan.playProductId;
+    return product == null
+        ? "https://play.google.com/store/account/subscriptions"
+        : "https://play.google.com/store/account/subscriptions?sku=$product&package=$androidPackage";
+  }
+
+  Future<bool> _subscribeWithPlay(Plan plan) async {
+    final accountId = _obfuscatedAccountId;
+    if (accountId == null) {
+      errorToast("Please log in again before subscribing.");
+      return false;
+    }
+    isLoading = true;
+    try {
+      final productId = plan.playProductId!;
+      final done = Completer<bool>();
+      _buying = (productId: productId, done: done);
+      final started = await _billing!.buy(
+        productId,
+        accountId: accountId,
+        replacingProductId: currentPlan.isPaid ? currentPlan.playProductId : null,
+      );
+      switch (started) {
+        case BuyResult.started:
+          return await done.future;
+        case BuyResult.unavailable:
+          errorToast("Google Play isn't available. Check you're signed in to the Play Store and try again.");
+        case BuyResult.productMissing:
+          errorToast("The ${plan.title} plan isn't available right now. Please try again later.");
+        case BuyResult.notOwnedHere:
+          errorToast("Your ${currentPlan.title} plan wasn't bought with this Google account, so it can't be "
+              "changed here. Manage it where you subscribed.");
+        case BuyResult.failed:
+          errorToast("Google Play couldn't start the purchase. Please try again.");
+      }
+      return false;
+    } finally {
+      _buying = null;
+      isLoading = false;
+    }
+  }
+
+  /// Asks Google Play for this Google account's subscriptions and sends them to the server, for a parent
+  /// who reinstalled the app or whose plan didn't unlock after paying.
+  Future<void> restorePurchases() async {
+    if (!usesPlayBilling || isLoading) return;
+    final before = currentPlan;
+    isLoading = true;
+    try {
+      final restoring = _restoring = Completer<void>();
+      await _billing!.restore(accountId: _obfuscatedAccountId);
+      // Play answers on the purchase stream, and sends nothing when there's nothing to restore.
+      await restoring.future.timeout(const Duration(seconds: 8), onTimeout: () {});
+      _loading = null;
+      await loadSubscription();
+      if (currentPlan.isPaid && currentPlan != before) {
+        successToast("Restored your ${currentPlan.title} plan");
+      } else if (!currentPlan.isPaid) {
+        errorToast("No active Google Play subscription was found for this Google account.");
+      } else {
+        successToast("Your ${currentPlan.title} plan is up to date");
+      }
+    } finally {
+      _restoring = null;
+      isLoading = false;
+    }
+  }
+
+  Future<void> _onPurchases(List<StorePurchase> purchases) async {
+    final restoring = _restoring;
+    for (final p in purchases) {
+      final buying = _buying;
+      final isOurs = buying != null && buying.productId == p.productId;
+      bool? outcome;
+      switch (p.status) {
+        case StorePurchaseStatus.pending:
+          if (isOurs) {
+            successToast("Your payment is pending. Your plan unlocks as soon as Google Play confirms it.");
+            outcome = false;
+          }
+        case StorePurchaseStatus.canceled:
+          if (isOurs) outcome = false;
+        case StorePurchaseStatus.error:
+          if (isOurs) {
+            errorToast("Payment failed: ${p.errorMessage ?? "please try again."}");
+            outcome = false;
+          }
+        case StorePurchaseStatus.purchased:
+        case StorePurchaseStatus.restored:
+          outcome = await _verifyPlayPurchase(p, tellParent: isOurs || restoring != null);
+      }
+      if (isOurs && outcome != null && !buying.done.isCompleted) buying.done.complete(outcome);
+    }
+    if (restoring != null && !restoring.isCompleted) restoring.complete();
+  }
+
+  /// Sends [p] to the server, and acknowledges it with Google only once the server has accepted it. A
+  /// purchase that isn't acknowledged is redelivered on the next launch, and refunded by Google after 3 days.
+  Future<bool> _verifyPlayPurchase(StorePurchase p, {required bool tellParent}) async {
+    final plan = Plan.fromPlayProductId(p.productId);
+    if (plan == null || p.purchaseToken.isEmpty) return false;
+    final body = <String, dynamic>{
+      "platform": "android",
+      "packageName": androidPackage,
+      "productId": p.productId,
+      "purchaseToken": p.purchaseToken,
+      "plan": plan.id,
+      if (p.orderId != null) "orderId": p.orderId,
+    };
+    ResponseModel? res;
+    for (var attempt = 1; attempt <= confirmAttempts; attempt++) {
+      res = await _post(EndPoints.verifyGooglePlayPurchase, body: body);
+      if (res.isSuccessful) break;
+      if (attempt < confirmAttempts) await Future.delayed(confirmRetryDelay * attempt);
+    }
+    if (res == null || !res.isSuccessful) {
+      if (tellParent) {
+        errorToast(res?.message ??
+            "Payment received, but your plan couldn't be activated yet. It will retry the next time you open "
+                "the app. If it doesn't unlock, please contact support.");
+      }
+      return false;
+    }
+    try {
+      await _billing!.complete(p);
+    } catch (e) {
+      debugPrint("🛒 Acknowledging ${p.productId} failed: $e");
+    }
+    _loading = null;
+    await loadSubscription();
+    if (tellParent && _restoring == null) {
+      successToast(currentPlan == plan
+          ? "You are now on the ${plan.title} plan"
+          : "Payment received. Your ${plan.title} plan will unlock shortly.");
+    }
+    return true;
   }
 
   /// The card may already be charged here, so a failure is retried rather than reported straight away.

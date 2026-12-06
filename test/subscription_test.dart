@@ -77,6 +77,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Delete apps by location and time (coming soon)'), findsOneWidget);
 
+    // The field is below the plan cards, so the list builds it only once it's scrolled into view.
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('coupon_code')), 200,
+        scrollable: find.byType(Scrollable).first);
     await tester.enterText(find.byKey(const ValueKey('coupon_code')), 'SAVE2');
     await tester.tap(find.text('Subscribe to Premium'));
     await tester.pumpAndSettle();

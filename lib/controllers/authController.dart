@@ -4,7 +4,9 @@ import 'package:get/get.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:moolah/controllers/baseController.dart';
 import 'package:moolah/helper/models/user_model1.dart';
+import 'package:moolah/helper/endpoints.dart';
 import 'package:moolah/helper/mock/mock_api.dart';
+import 'package:moolah/helper/network.dart';
 import 'package:moolah/helper/repo/authRepo.dart';
 import 'package:moolah/helper/sharedHelper.dart';
 import 'package:moolah/screens/home/home.dart';
@@ -233,6 +235,28 @@ class AuthController extends BaseController {
     } catch (e) {
       print("--- [LOGIN] Plan check skipped: $e ---");
       return false;
+    }
+  }
+
+  /// Permanently deletes the parent's account on the server, then signs out and clears this phone.
+  /// Google Play requires apps with accounts to offer this inside the app. Returns true when deleted.
+  Future<bool> deleteAccount() async {
+    if (isLoading) return false;
+    isLoading = true;
+    try {
+      final res = await Network.delete(EndPoints.deleteAccount);
+      if (!res.isSuccessful) {
+        errorToast(res.message ?? "Your account couldn't be deleted. Please try again or contact support.");
+        return false;
+      }
+      await logout();
+      for (final pref in [Prefs.firstName, Prefs.lastName, Prefs.phone]) {
+        pref.clear();
+      }
+      successToast("Your account has been deleted");
+      return true;
+    } finally {
+      isLoading = false;
     }
   }
 

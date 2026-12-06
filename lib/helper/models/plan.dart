@@ -69,6 +69,13 @@ enum Plan {
 
   bool get isPaid => this != Plan.free;
 
+  /// The subscription's product id in the Google Play Console (Monetize › Subscriptions), with one
+  /// auto-renewing monthly base plan. Null for Free.
+  String? get playProductId => isPaid ? "guardian_${id}_monthly" : null;
+
+  static Plan? fromPlayProductId(String productId) =>
+      Plan.values.where((p) => p.playProductId == productId).firstOrNull;
+
   static Plan fromId(String? id) =>
       Plan.values.firstWhere((p) => p.id == id?.toLowerCase().trim(), orElse: () => Plan.free);
 

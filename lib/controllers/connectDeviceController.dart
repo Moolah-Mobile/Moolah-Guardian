@@ -24,13 +24,35 @@ class ConnectDeviceController extends BaseController {
 
   /// This phone's position, asking for location permission when needed; null (with a message) when it
   /// can't be had.
-  Future<Position?> _parentPosition() async {
+  Future<bool> _explainLocation(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text("Allow location to pair"),
+        content: const Text(
+          "Moolah Guardian uses this phone's location once, while you pair, to check you're within 1 mile of "
+          "your child's device. It's only read while the app is open and is not tracked in the background.",
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Not now")),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text("Continue")),
+        ],
+      ),
+    );
+    if (ok != true) errorToast("Pairing needs your location to check you're near your child's device.");
+    return ok == true;
+  }
+
+  Future<Position?> _parentPosition(BuildContext context) async {
     if (!await Geolocator.isLocationServiceEnabled()) {
       errorToast("Turn on location on this phone. Pairing checks you're within 1 mile of your child's device.");
       return null;
     }
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
+      // Google Play's User Data policy: say what location is used for before Android's permission prompt.
+      if (!context.mounted || !await _explainLocation(context)) return null;
       permission = await Geolocator.requestPermission();
     }
     if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
@@ -80,7 +102,7 @@ class ConnectDeviceController extends BaseController {
     tooFarMeters = null;
     isLoading = true;
     _progress("Finding your location…");
-    final parent = await _parentPosition();
+    final parent = await _parentPosition(context);
     if (parent == null) {
       isLoading = false;
       _progress(null);

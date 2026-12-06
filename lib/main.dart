@@ -120,18 +120,9 @@ void initCrashlytics() {
 Future<void> initOneSignal() async {
   OneSignal.Debug.setLogLevel(kDebugMode ? OSLogLevel.verbose : OSLogLevel.none);
   OneSignal.initialize(Env.oneSignalAppId);
-  print("OneSignal.Notifications.permission");
-  print(OneSignal.Notifications.permission);
-  if(!OneSignal.Notifications.permission) {
-    print("OneSignal.Notifications.permission::1");
-    await OneSignal.Notifications.requestPermission(true);
-    print("OneSignal.Notifications.permission::2");
-    OneSignal.Notifications.addPermissionObserver((permission) {
-      print("Has permission $permission");
-
-      if(!permission){
-        OneSignal.Notifications.requestPermission(true);
-      }
-    });
+  // Ask once. A parent who says no isn't asked again; they can turn notifications on in Settings.
+  // (fallbackToSettings: false, so a denial never bounces them into the system settings screen.)
+  if (!OneSignal.Notifications.permission) {
+    await OneSignal.Notifications.requestPermission(false);
   }
 }

@@ -6,7 +6,10 @@ import 'package:moolah/util/apptext.dart';
 import 'package:moolah/util/colors.dart';
 import 'package:moolah/util/common_widgets/common_button.dart';
 
+import '../../../../controllers/authController.dart';
+import '../../../../controllers/subscription_controller.dart';
 import '../../../../helper/sharedHelper.dart';
+import '../../../onboard/onboard.dart';
 import '../../../../util/common_widgets/CommonGradientBackground.dart';
 import '../../../../util/common_widgets/common_appbar.dart';
 import '../../../../util/common_widgets/common_widgets.dart';
@@ -82,6 +85,7 @@ class _ProfileState extends State<Profile> {
                       textColor: AppColors.lightRed,
                       color: AppColors.white,
                       border: Border.all(color: AppColors.lightRed.withValues(alpha: 0.3)),
+                      onTap: _confirmDelete,
                     ),
                   ],
                 ),
@@ -91,6 +95,36 @@ class _ProfileState extends State<Profile> {
         ),
       ),
     );
+  }
+
+  Future<void> _confirmDelete() async {
+    final auth = Get.find<AuthController>();
+    final playManaged = Get.isRegistered<SubscriptionController>() &&
+        Get.find<SubscriptionController>().usesPlayBilling &&
+        Get.find<SubscriptionController>().currentPlan.isPaid;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: boldText("Delete your account?", fontSize: 18),
+        content: regularText(
+          "This permanently deletes your Moolah Guardian account and its data: your profile, paired "
+          "devices, block rules and messages. Your child's devices will be unpaired. This can't be undone."
+          "${playManaged ? "\n\nDeleting your account doesn't cancel your Google Play subscription. Cancel it "
+              "in Google Play › Payments & subscriptions so you aren't charged again." : ""}",
+          fontSize: 14,
+          height: 1.35,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: regularText("Cancel", fontSize: 14)),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: regularText("Delete", color: AppColors.lightRed, fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    if (await auth.deleteAccount()) Get.offAllNamed(OnBoard.screenName);
   }
 
   Widget _detail(String icon, String label, String value) {
