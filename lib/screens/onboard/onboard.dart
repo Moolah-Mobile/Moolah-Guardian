@@ -224,7 +224,6 @@ class _OnBoardState extends State<OnBoard> {
                   //     ),
                   //   ],
                   // ),
-                  googleButton(),
                   verticalSpace(20)
                 ],
               ),

@@ -2,7 +2,7 @@ name: moolah
 description: Moolah Guardian, parental controls for your child's phone.
 publish_to: 'none' # Private package
 
-version: 1.0.0+1
+version: 1.0.0+3
 
 environment:
   sdk: '>=3.0.2 <4.0.0'
@@ -23,8 +23,6 @@ dependencies:
   mixpanel_flutter: ^2.4.4
   firebase_core: ^4.2.1
   onesignal_flutter: ^5.3.4
-  google_sign_in: ^6.1.6
-  ironsource_mediation: ^3.2.0
   fast_rsa: ^3.8.6
   google_maps_flutter: ^2.5.0
   flutter_rating_bar: ^4.0.1

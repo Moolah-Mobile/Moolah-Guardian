@@ -102,19 +102,3 @@ class _CustomButtonState extends State<CustomButton> {
         color: widget.textColor ?? AppColors.white);
   }
 }
-
-Widget googleButton(){
-  return CustomButton(
-    border: Border.all(color: AppColors.buttonBorderGrey),
-      color: Colors.white,
-      icon: AppImages.googlePng,
-      isImage: true,
-      notExpanded: true,
-      textColor: AppColors.black,
-      text: "Sign in with Google",
-      onTap: () {
-
-
-        Get.find<AuthController>().googleSignIn();
-      });
-}

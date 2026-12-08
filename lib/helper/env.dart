@@ -14,7 +14,6 @@ class Env {
   static const stripePublishableKey = String.fromEnvironment('STRIPE_PUBLISHABLE_KEY');
   static const mixpanelToken = String.fromEnvironment('MIXPANEL_TOKEN');
   static const oneSignalAppId = String.fromEnvironment('ONESIGNAL_APP_ID');
-  static const ironSourceAppKey = String.fromEnvironment('IRONSOURCE_APP_KEY');
 
   /// Debug builds only: pair without checking this phone is within 1 mile of the child's device, for
   /// testing with a device that's somewhere else. Turn on with `--dart-define=SKIP_PAIRING_DISTANCE=true`.
@@ -31,7 +30,6 @@ class Env {
       'STRIPE_PUBLISHABLE_KEY': stripePublishableKey,
       'MIXPANEL_TOKEN': mixpanelToken,
       'ONESIGNAL_APP_ID': oneSignalAppId,
-      'IRONSOURCE_APP_KEY': ironSourceAppKey,
     };
     return [for (final e in keys.entries) if (e.value.isEmpty) e.key];
   }

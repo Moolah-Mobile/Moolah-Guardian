@@ -48,8 +48,9 @@ class SubscriptionController extends BaseController with WidgetsBindingObserver 
   /// The app's Android package name, which the server needs to verify Play purchases.
   static const androidPackage = "com.moolahguardian.app";
 
-  /// Plans are bought through Google Play on Android. The debug-only mock backend keeps its own flow.
-  bool get usesPlayBilling => _billing != null && !MockApi.enabled;
+  /// Plans are bought through Google Play on Android. The demo account in a debug build keeps the mock
+  /// backend's own order flow; in a release build (Google Play's review) it shows the real Play sheet.
+  bool get usesPlayBilling => _billing != null && !(kDebugMode && MockApi.enabled);
 
   /// Prices from Google Play, in the buyer's currency. Shown instead of [prices] on Android, because what
   /// the app shows must match what Play charges.
@@ -486,7 +487,9 @@ class SubscriptionController extends BaseController with WidgetsBindingObserver 
       return false;
     }
     try {
-      await _billing!.complete(p);
+      // The demo account's server is the in-app mock, so no real plan backs this purchase. Leaving it
+      // unacknowledged makes Google refund it after 3 days, if anyone pays with real money in demo mode.
+      if (!MockApi.enabled) await _billing!.complete(p);
     } catch (e) {
       debugPrint("🛒 Acknowledging ${p.productId} failed: $e");
     }

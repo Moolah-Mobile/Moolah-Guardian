@@ -60,7 +60,6 @@ class EndPoints {
   static String linkKidByConnectCode = "$baseUrl/linkKidByConnectCode";
   // Removes a child's device from the parent's account (the reverse of linkKidByConnectCode).
   static String unpairKidDevice = "$baseUrl/unpairKidDevice";
-  static String getBannerAds = "$baseUrl/getBannerAds";
   static String submitReview = "$baseUrl/submitReview";
   static String feedback = "$baseUrl/feedback";
 

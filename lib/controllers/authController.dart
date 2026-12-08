@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:developer';
 import 'package:get/get.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:moolah/controllers/baseController.dart';
 import 'package:moolah/helper/models/user_model1.dart';
 import 'package:moolah/helper/endpoints.dart';
@@ -201,15 +200,6 @@ class AuthController extends BaseController {
     } finally {
       isLoading = false;
       update();
-    }
-  }
-
-  Future<void> googleSignIn() async {
-    GoogleSignIn _googleSignIn = GoogleSignIn(scopes: ['email']);
-    try {
-      await _googleSignIn.signIn();
-    } catch (error) {
-      print(error);
     }
   }
 

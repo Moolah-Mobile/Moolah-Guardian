@@ -128,8 +128,6 @@ class _EnterEmailLoginState extends State<EnterEmailLogin> {
                                           color: AppColors.black)),
                                 ],
                               ),
-                              verticalSpace(20),
-                              googleButton(),
                               verticalSpace(50),
                             ],
                           ),

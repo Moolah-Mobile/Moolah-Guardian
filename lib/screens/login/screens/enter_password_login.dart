@@ -132,8 +132,6 @@ class _EnterPasswordLoginState extends State<EnterPasswordLogin> {
                                   ],
                                 ),
                               ),
-                              verticalSpace(20),
-                              googleButton(),
                               verticalSpace(50),
                             ],
                           ),

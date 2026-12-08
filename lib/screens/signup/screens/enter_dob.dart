@@ -285,7 +285,6 @@ class _EnterDobSignUpState extends State<EnterDobSignUp> {
                           //   ],
                           // ),
                           // verticalSpace(20),
-                          // googleButton(),
                           // verticalSpace(50),
                         ],
                       ),

@@ -41,8 +41,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
           },
         ),
       )
-      // Assumption: privacy policy will be hosted at moolahguardian.com under /privacy-policy.
-      ..loadRequest(Uri.parse('https://moolahguardian.com/privacy-policy'));
+      ..loadRequest(Uri.parse('https://moolahguardian.com/privacy'));
     super.initState();
   }
 

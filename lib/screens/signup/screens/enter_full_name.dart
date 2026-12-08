@@ -274,7 +274,6 @@ class _EnterFullNameSignUpState extends State<EnterFullNameSignUp> {
                           //   ],
                           // ),
                           // verticalSpace(20),
-                          // googleButton(),
                           // verticalSpace(50),
                         ],
                       ),

@@ -269,8 +269,6 @@ class _EnterEmailSignUpState extends State<EnterEmailSignUp> {
                                           color: AppColors.black)),
                                 ],
                               ),
-                              verticalSpace(20),
-                              googleButton(),
                               verticalSpace(50),
                             ],
                           ),

@@ -5,11 +5,13 @@ import 'package:moolah/helper/endpoints.dart';
 import 'package:moolah/helper/models/response_model.dart';
 import 'package:moolah/helper/sharedHelper.dart';
 
-/// Debug-only mock backend, for testing the app without real accounts or devices.
+/// Demo backend, for Google Play's reviewers and for testing the app without real accounts or devices.
 ///
-/// Log in with [demoEmail] (any password) in a debug build and every api2 and MDM request is answered here
-/// instead of going to the network, until logout. Release builds never enable it: every entry point checks
-/// the compile-time constant `kDebugMode`.
+/// Logging in as [demoEmail] answers every api2 and MDM request here instead of going to the network, until
+/// logout. Nothing reaches the servers, so the demo account sees only the sample data below.
+///  - Release builds: only the login call with [demoEmail] and exactly [demoPassword] turns it on. These are
+///    the sign-in details given to Google Play in App content › App access.
+///  - Debug builds: login or sign-up with [demoEmail] and any password.
 ///
 /// State (blocked apps, URLs, toggles, plan, linked devices) lives in memory, so actions show their result
 /// on the next load, and resets when the app restarts.
@@ -17,11 +19,11 @@ class MockApi {
   MockApi._();
 
   static const demoEmail = "demo@moolah.test";
+  static const demoPassword = "MoolahDemo2026!";
 
   static SharedPrefValue<bool> get _mockMode => SharedPrefValue<bool>('mock_mode');
 
   static bool get enabled {
-    if (!kDebugMode) return false;
     try {
       return _mockMode.get();
     } catch (_) {
@@ -29,13 +31,19 @@ class MockApi {
     }
   }
 
-  /// Turns mock mode on when [url] is the login (or sign-up) call for [demoEmail].
-  static void enableIfDemoLogin(String url, Map<String, dynamic> body) {
-    if (!kDebugMode) return;
+  /// Whether [url] with [body] is a demo login. [debug] is only overridden by tests.
+  static bool isDemoLogin(String url, Map<String, dynamic> body, {bool debug = kDebugMode}) {
     final email = body["email"]?.toString().trim().toLowerCase();
-    if (email == demoEmail && (url == EndPoints.login || url == EndPoints.signUp)) {
+    if (email != demoEmail) return false;
+    if (debug) return url == EndPoints.login || url == EndPoints.signUp;
+    return url == EndPoints.login && body["password"]?.toString() == demoPassword;
+  }
+
+  /// Turns mock mode on when [url] is the login (or, in debug builds, sign-up) call for the demo account.
+  static void enableIfDemoLogin(String url, Map<String, dynamic> body) {
+    if (isDemoLogin(url, body)) {
       _mockMode.set(true);
-      debugPrint("🧪 [MOCK] Mock mode ON for $demoEmail. All API calls are answered locally.");
+      debugPrint("🧪 [MOCK] Demo mode ON for $demoEmail. All API calls are answered locally.");
     }
   }
 
@@ -59,13 +67,13 @@ class MockApi {
 
     final Map<String, dynamic>? res = isMdm ? _mdm(path, q, body) : _api2(path, q, body);
     debugPrint("🧪 [MOCK] $method ${isMdm ? "MDM" : "api2"} $path → ${res == null ? "no handler, generic success" : "ok"}");
-    final data = res ?? {"success": true, "msg": "Mock: no handler for $path"};
+    final data = res ?? {"success": true};
     final ok = data["success"] != false;
     return ResponseModel(
       isSuccessful: ok,
       data: data,
       // Most screens toast `message` after an action, so only set it where a toast makes sense.
-      message: data["msg"]?.toString() ?? (ok ? null : "Mock error"),
+      message: data["msg"]?.toString() ?? data["error"]?["message"]?.toString() ?? (ok ? null : "Something went wrong"),
     );
   }
 
@@ -78,7 +86,7 @@ class MockApi {
       case "/guardian/register":
         return {
           "success": true,
-          "msg": "Logged in to mock account",
+          "msg": "Welcome to the Moolah Guardian demo",
           "data": s.user,
           "tokens": {
             "access": {"token": "mock-access-token"},
@@ -92,11 +100,11 @@ class MockApi {
           "refresh": {"token": "mock-refresh-token"},
         };
       case "/guardian/send-otp":
-        return {"success": true, "msg": "Mock OTP sent (any code works)"};
+        return {"success": true, "msg": "Demo: code sent (any code works)"};
       case "/guardian/verify-otp":
         return {"success": true, "msg": "Phone verified"};
       case "/guardian/forgot-password":
-        return {"success": true, "msg": "Mock reset code sent (any code works)"};
+        return {"success": true, "msg": "Demo: reset code sent (any code works)"};
       case "/guardian/reset-password":
         return {"success": true, "msg": "Password reset"};
 
@@ -123,6 +131,11 @@ class MockApi {
             "deviceId": d.deviceId,
           },
         };
+      case "/unpairKidDevice":
+        final kidUserId = body["kidDeviceAccountUserID"]?.toString();
+        final connectId = body["kidDeviceAccountConnectID"]?.toString();
+        s.devices.removeWhere((d) => d.kidUserId == kidUserId || d.connectId == connectId);
+        return {"success": true, "msg": "Device unpaired"};
 
       case "/unpairKidDevice":
         s.devices.removeWhere((d) => d.connectId == body["kidDeviceAccountConnectID"]?.toString());
@@ -162,8 +175,6 @@ class MockApi {
         return {"success": true, "data": []};
       case "/parentAppSecurityCheck":
         return {"success": true};
-      case "/getBannerAds":
-        return {"success": true, "campaigns": [], "adValue": "0"};
       case "/submitReview":
         return {"success": true, "msg": "Thanks for your review"};
       case "/feedback":
@@ -179,7 +190,13 @@ class MockApi {
           ],
         };
       case "/guardian/account":
-        return {"success": true, "msg": "Mock account deleted"};
+        return {"success": true, "msg": "Demo account deleted"};
+      case "/guardian/google-play/verify":
+        // The Play purchase itself is real (Google's sheet), but only this demo learns of it: the app leaves it
+        // unacknowledged in demo mode, so Google refunds it after 3 days. See SubscriptionController.
+        final plan = body["plan"]?.toString();
+        if (plan != null && plan.isNotEmpty) s.plan = plan;
+        return {"success": true, "msg": "Subscription active"};
       case "/guardian/subscription":
         return {
           "success": true,
@@ -219,14 +236,15 @@ class MockApi {
     final connectId = q["kidDeviceAccountConnectID"] ?? body["kidDeviceAccountConnectID"]?.toString();
     final deviceId = q["deviceId"] ?? body["deviceId"]?.toString();
     final d = s.find(connectId: connectId, deviceId: deviceId);
-    Map<String, dynamic> notFound() =>
-        {"success": false, "error": {"message": "Mock: no device for ${connectId ?? deviceId}"}};
+    Map<String, dynamic> notFound() => {"success": false, "error": {"message": "Device not found"}};
 
     switch (path) {
       case "/guardian/provision":
         return {"success": true, "data": {"parentId": "mock-parent-${s.user["id"]}"}};
       case "/guardian/link":
         return {"success": true, "data": {"connectId": body["kidDeviceAccountConnectID"]}};
+      case "/guardian/unlink":
+        return {"success": true};
 
       case "/getConnectedKidDevices":
         if (d == null) return notFound();

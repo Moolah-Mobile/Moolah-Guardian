@@ -263,7 +263,6 @@ class _EnterUsernameSignUpState extends State<EnterUsernameSignUp> {
                               //   ],
                               // ),
                               // verticalSpace(20),
-                              // googleButton(),
                               // verticalSpace(50),
                             ],
                           ),

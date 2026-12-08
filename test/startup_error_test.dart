@@ -13,7 +13,6 @@ void main() {
       'STRIPE_PUBLISHABLE_KEY',
       'MIXPANEL_TOKEN',
       'ONESIGNAL_APP_ID',
-      'IRONSOURCE_APP_KEY',
     ]);
   });
 

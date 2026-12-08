@@ -292,7 +292,6 @@ class _EnterPhoneNumberSignUpState extends State<EnterPhoneNumberSignUp> {
                               //   ],
                               // ),
                               // verticalSpace(20),
-                              // googleButton(),
                               // verticalSpace(50),
                             ],
                           ),

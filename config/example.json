@@ -4,6 +4,5 @@
   "MDM_API_KEY": "",
   "STRIPE_PUBLISHABLE_KEY": "pk_test_...",
   "MIXPANEL_TOKEN": "",
-  "ONESIGNAL_APP_ID": "",
-  "IRONSOURCE_APP_KEY": ""
+  "ONESIGNAL_APP_ID": ""
 }
